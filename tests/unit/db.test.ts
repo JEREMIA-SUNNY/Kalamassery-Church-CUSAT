@@ -150,7 +150,7 @@ describe("roster", () => {
 describe("exports", () => {
   it("builds xlsx, txt and pdf with plain-text bodies and no hidden rows", async () => {
     const t = new Date("2026-12-08T06:00:00Z");
-    await insertRequest(db, { ...base, bodyHtml: "<p><strong>Heal</strong></p><ul><li><p>mum</p></li></ul>", bodyText: "Heal\n- mum", isAnonymous: true, submitterName: null }, t);
+    await insertRequest(db, { ...base, bodyHtml: "<p><strong>Heal</strong></p><ul><li><p>mum</p></li></ul>", bodyText: "Heal\n• mum", isAnonymous: true, submitterName: null }, t);
     await insertRequest(db, { ...base, bodyHtml: "<p>=HYPERLINK(1)</p>", bodyText: "=HYPERLINK(1)", isAnonymous: false, submitterName: "Sona" }, t);
     const hid = await insertRequest(db, { ...base, bodyText: "secret hidden", isAnonymous: true, submitterName: null }, t);
     await db.update(prayerRequests).set({ hiddenAt: new Date() }).where(eq(prayerRequests.id, hid));
@@ -160,7 +160,7 @@ describe("exports", () => {
 
     const txt = buildTxt(rows, "Prayer Group", "2026-12-08", "2026-12-08");
     expect(txt).toContain("Anonymous");
-    expect(txt).toContain("- mum");
+    expect(txt).toContain("• mum");
     expect(txt).not.toContain("secret hidden");
     expect(txt).not.toContain("<strong>");
 

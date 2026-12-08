@@ -26,6 +26,7 @@ import { categoryLabel } from "@/lib/categories";
 import { formatLongDate } from "@/lib/dates";
 import { capacityOf, catStyle, fitSlide, LAYOUTS, type DeckRequest, type SlideLayout } from "@/lib/deck";
 import { CategoryDot } from "../CategoryChip";
+import { compactLines } from "@/lib/text";
 import { toast } from "../ui/toast";
 import { autoBoard, boardToDeck, countPlaced, findContainer, moveRequest, reconcile, relayout, sectionOf, slideOrder, TRAY, uid, type Board } from "./board";
 import { RangeDialog, type RangeChoice } from "./RangeDialog";
@@ -513,7 +514,7 @@ function Chip({ r, handle, overlay }: { r: DeckRequest; handle?: Record<string, 
         <CategoryDot category={r.category} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 text-xs leading-snug text-ink">{r.text}</span>
+        <span className="line-clamp-2 text-xs leading-snug whitespace-pre-line text-ink">{compactLines(r.text)}</span>
         <span className="mt-0.5 block text-[10px] text-muted">
           <span className={r.anonymous ? "italic" : "font-semibold text-ink"}>{r.anonymous ? "Anonymous" : r.name}</span>
           {categoryLabel(r.category) && <> · {categoryLabel(r.category)}</>}
@@ -686,8 +687,8 @@ function SortableRow({ r, n, size, height, layout, last, onRemove }: { r: DeckRe
         {num}
       </span>
       <span className="rounded-full" style={{ ...at(L.barX, 0.035), height: cq(barH), background: `#${r.urgent ? "B42318" : st.c}` }} />
-      <span className="line-clamp-6 leading-[1.2] text-[#1F1B2E]" style={{ ...at(L.textX, L.textW), fontSize: pt(size) }}>
-        {r.text}
+      <span className="line-clamp-6 leading-[1.2] whitespace-pre-line text-[#1F1B2E]" style={{ ...at(L.textX, L.textW), fontSize: pt(size) }}>
+        {compactLines(r.text)}
       </span>
       <span className="leading-tight text-[#6B6680]" style={{ ...at(L.metaX, L.metaW), fontSize: pt(L.meta) }}>
         {r.urgent && <b className="block text-[#B42318]">URGENT</b>}

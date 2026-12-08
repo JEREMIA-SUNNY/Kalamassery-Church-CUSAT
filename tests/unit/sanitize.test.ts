@@ -28,9 +28,9 @@ describe("sanitizeHtml (stored XSS defence)", () => {
 });
 
 describe("htmlToPlainText", () => {
-  it("flattens lists to dashes and numbers and keeps line breaks", () => {
+  it("flattens lists to bullets and numbers and keeps line breaks", () => {
     const text = htmlToPlainText("<p>Please pray</p><ul><li><p>one</p></li><li><p>two</p></li></ul><ol><li>first</li><li>second</li></ol>");
-    expect(text).toBe("Please pray\n\n- one\n- two\n\n1. first\n2. second");
+    expect(text).toBe("Please pray\n\n• one\n• two\n\n1. first\n2. second");
   });
 
   it("decodes entities", () => {

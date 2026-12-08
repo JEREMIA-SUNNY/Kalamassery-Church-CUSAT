@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowUpRight } from "lucide-react";
 import type { PrayerRequest } from "@/db/schema";
 import { formatDayLabel, formatTime } from "@/lib/dates";
 import { sanitizeHtml } from "@/lib/sanitize";
+import { compactLines } from "@/lib/text";
 import { CategoryIcon, CategoryTag } from "./CategoryChip";
 import { PrayButton } from "./PrayButton";
 import { RequestMenu } from "./RequestMenu";
@@ -33,7 +34,7 @@ export function RequestRow({ r, isAdmin }: { r: PrayerRequest; isAdmin: boolean 
     <StaggerItem as="li" className="group/row -mx-2 flex items-start gap-3 rounded-2xl px-2 py-3 transition-colors hover:bg-violet-50/60">
       <CategoryIcon category={r.category} />
       <Link href={`/r/${r.id}`} className="min-w-0 flex-1">
-        <span className="line-clamp-2 text-[15px] leading-snug text-ink group-hover/row:text-violet-800">{r.bodyText}</span>
+        <span className="line-clamp-2 text-[15px] leading-snug whitespace-pre-line text-ink group-hover/row:text-violet-800">{compactLines(r.bodyText)}</span>
         <Byline r={r} showDate />
       </Link>
       <PrayButton id={r.id} count={r.prayedCount} size="sm" />

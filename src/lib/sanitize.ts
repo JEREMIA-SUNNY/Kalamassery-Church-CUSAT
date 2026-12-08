@@ -45,7 +45,7 @@ function decodeEntities(s: string): string {
 
 /**
  * Flatten sanitised HTML to plain text for search and for Excel/text export.
- * List items become "- " lines (numbered for <ol>); block elements become line breaks.
+ * List items become "• " lines (numbered for <ol>); block elements become line breaks.
  */
 export function htmlToPlainText(html: string): string {
   // TipTap wraps list item content in <p>; unwrap so items sit on consecutive lines
@@ -56,7 +56,7 @@ export function htmlToPlainText(html: string): string {
     return "\n" + inner.replace(/<li>/g, () => `\n${++n}. `) + "\n";
   });
   out = out
-    .replace(/<li>/g, "\n- ")
+    .replace(/<li>/g, "\n• ")
     .replace(/<br\s*\/?>/g, "\n")
     .replace(/<\/(p|h3|blockquote|ul|ol)>/g, "\n")
     .replace(/<blockquote>/g, "\n> ")
