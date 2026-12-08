@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "motion/react";
 import { BookOpen, CalendarDays, Home, Plus, Presentation, Settings, Upload } from "lucide-react";
@@ -20,11 +20,18 @@ function isActive(path: string, href: string) {
   return href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`);
 }
 
+/** Small spinner shown on the link that was just tapped, until the next page arrives. */
+function Pending({ className = "" }: { className?: string }) {
+  const { pending } = useLinkStatus();
+  return pending ? <span role="status" aria-label="Loading" className={`h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent ${className}`} /> : null;
+}
+
 function SideLink({ href, active, children }: { href: string; active: boolean; children: React.ReactNode }) {
   return (
     <Link href={href} className={`relative flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors ${active ? "text-white" : "text-white/80 hover:bg-white/10"}`}>
       {active && <motion.span layoutId="side-active" className="absolute inset-0 rounded-xl bg-violet-500/80 shadow-lg shadow-violet-900/40" transition={spring} />}
-      <span className="relative flex items-center gap-3">{children}</span>
+      <span className="relative flex flex-1 items-center gap-3">{children}</span>
+      <Pending className="relative opacity-80" />
     </Link>
   );
 }
@@ -98,7 +105,7 @@ export function AppShell({ groupName, children }: { groupName: string; children:
               const active = isActive(path, href);
               if (href === "/submit") {
                 return (
-                  <Link key={href} href={href} className="flex flex-col items-center gap-0.5 text-[11px] font-semibold text-violet-700">
+                  <Link key={href} href={href} className="relative flex flex-col items-center gap-0.5 text-[11px] font-semibold text-violet-700">
                     <motion.span
                       whileTap={{ scale: 0.88, rotate: 90 }}
                       whileHover={{ y: -2 }}
@@ -109,6 +116,7 @@ export function AppShell({ groupName, children }: { groupName: string; children:
                       <Icon className="h-6 w-6" aria-hidden />
                     </motion.span>
                     {short}
+                    <Pending className="absolute top-0 right-1/4 text-white" />
                   </Link>
                 );
               }
@@ -119,6 +127,7 @@ export function AppShell({ groupName, children }: { groupName: string; children:
                     <Icon className="h-5.5 w-5.5" aria-hidden />
                   </motion.span>
                   {short ?? label}
+                  <Pending className="absolute top-0 right-1/4 h-3 w-3 text-violet-600" />
                 </Link>
               );
             })}

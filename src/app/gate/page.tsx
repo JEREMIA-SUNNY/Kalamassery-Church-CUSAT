@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { GateButton } from "@/components/GateButton";
 import { HeroArt, PrayingHands } from "@/components/HeroArt";
 import { getSettings, isMember } from "@/lib/auth";
 
@@ -44,12 +45,7 @@ export default async function GatePage({ searchParams }: { searchParams: Promise
               {error}
             </p>
           )}
-          <button
-            type="submit"
-            className="mt-5 w-full rounded-xl bg-gradient-to-r from-violet-500 to-violet-700 px-4 py-3 font-semibold text-white shadow-lg shadow-violet-500/30 transition hover:brightness-110"
-          >
-            Enter
-          </button>
+          <GateButton />
         </form>
       </div>
     </main>
