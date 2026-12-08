@@ -1,4 +1,4 @@
-import DOMPurify from "isomorphic-dompurify";
+import sanitize from "sanitize-html";
 
 export const ALLOWED_TAGS = [
   "p",
@@ -19,12 +19,13 @@ export const MAX_NAME_CHARS = 60;
 
 /** Strict allowlist: the tags above, no attributes at all. */
 export function sanitizeHtml(dirty: string): string {
-  return DOMPurify.sanitize(dirty, {
-    ALLOWED_TAGS,
-    ALLOWED_ATTR: [],
-    ALLOW_DATA_ATTR: false,
-    ALLOW_ARIA_ATTR: false,
-    KEEP_CONTENT: true,
+  // sanitize-html parses with htmlparser2 (no DOM emulation), so it runs in any server runtime.
+  // Disallowed tags are dropped but their text kept; script/style/etc. lose their content too.
+  return sanitize(dirty, {
+    allowedTags: ALLOWED_TAGS,
+    allowedAttributes: {},
+    disallowedTagsMode: "discard",
+    nonTextTags: ["script", "style", "textarea", "option", "noscript", "iframe", "svg", "math", "template", "title"],
   }).trim();
 }
 
