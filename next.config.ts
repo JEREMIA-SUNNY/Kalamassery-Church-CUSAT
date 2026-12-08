@@ -9,7 +9,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["pdfkit", "exceljs", "isomorphic-dompurify", "jsdom", "web-push", "pptxgenjs"],
+  serverExternalPackages: ["pdfkit", "exceljs", "web-push"],
   turbopack: {
     rules: {
       "*.css": {
