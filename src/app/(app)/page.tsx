@@ -76,7 +76,7 @@ export default async function HomePage() {
       <div className="flex flex-col gap-4 px-4 py-5 sm:px-8 lg:min-h-0 lg:flex-1 lg:py-5">
         {/* Stats */}
         <HoverGrid
-          className="-m-1 grid shrink-0 grid-cols-2 lg:grid-cols-4"
+          className="order-2 -m-1 grid shrink-0 grid-cols-2 lg:order-1 lg:grid-cols-4"
           items={stats.map((s) => ({
             key: s.label,
             node: (
@@ -95,9 +95,10 @@ export default async function HomePage() {
           }))}
         />
 
-        <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[1fr_340px] xl:grid-cols-[1fr_380px]">
+        {/* On phones this wrapper dissolves (display: contents) so the order is: recent, stats, roster */}
+        <div className="max-lg:contents lg:order-2 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[1fr_340px] lg:gap-4 xl:grid-cols-[1fr_380px]">
           {/* Recent */}
-          <section className="order-2 flex flex-col rounded-3xl border border-line bg-white p-5 shadow-sm lg:order-1 lg:min-h-0">
+          <section className="order-1 flex flex-col rounded-3xl border border-line bg-white p-5 shadow-sm lg:min-h-0">
             <div className="flex shrink-0 items-center justify-between">
               <h2 className="text-lg font-semibold">Recent Prayer Requests</h2>
               <Link href="/requests" className="flex items-center gap-1 text-sm font-medium text-violet-700 hover:underline">
@@ -120,7 +121,7 @@ export default async function HomePage() {
             )}
           </section>
 
-          <div className="order-1 flex flex-col lg:order-2 lg:min-h-0">
+          <div className="order-3 flex flex-col lg:order-2 lg:min-h-0">
             <WeekRoster
               from={week.from}
               to={week.to}
