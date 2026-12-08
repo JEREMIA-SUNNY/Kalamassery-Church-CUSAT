@@ -47,3 +47,7 @@ next-env.d.ts
 
 .vercel
 .env*
+
+# private documents (kept locally, not in git)
+/Prayer Request App*.docx
+/example/
