@@ -1,6 +1,6 @@
 import PptxGenJS from "pptxgenjs";
 import { formatLongDate } from "./dates";
-import { arrange, catStyle, fitSlide, LAYOUTS, type Deck, type DeckRequest } from "./deck";
+import { arrange, catStyle, fitSlide, LAYOUTS, type CustomPoint, type Deck, type DeckRequest } from "./deck";
 import { parseRichText, type ExportRow } from "./export";
 
 // Deck for projecting at a prayer meeting: a title slide, then numbered list slides
@@ -58,6 +58,14 @@ export function toDeckRequest(r: ExportRow): DeckRequest {
     urgent: r.urgent,
     prayed: r.prayed,
     date: r.date,
+  };
+}
+
+/** A typed prayer point as an export row, so it is laid out exactly like a request. */
+export function customExportRow(p: CustomPoint): ExportRow {
+  return {
+    id: p.id, anonymous: !p.name, categoryId: null, date: "", time: "", submittedBy: p.name ?? "", category: "",
+    urgent: false, prayed: 0, bodyText: p.text, bodyHtml: "", custom: true,
   };
 }
 
@@ -163,13 +171,14 @@ export async function buildDeckPptx(deck: Deck, rows: ExportRow[], groupName: st
         s.addText(richTextRuns(r.bodyHtml, r.bodyText, fit.size), {
           x: x0 + L.textX, y: y + 0.04, w: L.textW, h: h - 0.08, fontFace: SANS, color: INK, valign: "middle", fit: "shrink", margin: 0,
         });
-        const who = r.anonymous ? "Anonymous" : r.submittedBy;
+        const who = r.custom ? r.submittedBy || "Prayer point" : r.anonymous ? "Anonymous" : r.submittedBy;
         const metaRuns: TextRun[] = [];
         if (r.urgent) metaRuns.push({ text: "URGENT", options: { bold: true, color: RED, breakLine: true } });
-        metaRuns.push({ text: who, options: { color: r.anonymous ? MUTED : INK, bold: !r.anonymous || undefined, breakLine: L.cols === 2 && !!r.category } });
+        const plain = r.anonymous || (r.custom && !r.submittedBy);
+        metaRuns.push({ text: who, options: { color: plain ? MUTED : INK, bold: !plain || undefined, breakLine: L.cols === 2 && !!r.category } });
         if (r.category) metaRuns.push({ text: L.cols === 2 ? r.category : `  ·  ${r.category}`, options: { color: MUTED } });
         s.addText(metaRuns, { x: x0 + L.metaX, y: cy - 0.32, w: L.metaW, h: 0.64, fontFace: SANS, fontSize: L.meta, valign: "middle", fit: "shrink", margin: 0 });
-        s.addText(`🙏 ${r.prayed}`, {
+        if (!r.custom) s.addText(`🙏 ${r.prayed}`, {
           x: x0 + L.pillX, y: cy - 0.15, w: L.pillW, h: 0.3, fontFace: SANS, fontSize: L.pill, bold: true, color: "5B3FB8", align: "center", valign: "middle",
           fill: { color: "F1ECFF" }, shape: pptx.ShapeType.roundRect, rectRadius: 0.15, margin: 0,
         });

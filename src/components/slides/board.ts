@@ -1,4 +1,4 @@
-import { arrange, capacityOf, type ArrangeMode, type Deck, type DeckRequest, type SlideLayout } from "@/lib/deck";
+import { arrange, capacityOf, CUSTOM_ID, type ArrangeMode, type CustomPoint, type Deck, type DeckRequest, type SlideLayout } from "@/lib/deck";
 
 /** Normalised editor state: slides (and the "not on slides" tray) hold request ids, sections hold slide ids. */
 export interface Board {
@@ -6,6 +6,8 @@ export interface Board {
   layout: SlideLayout;
   sections: { id: string; title: string; slideIds: string[] }[];
   items: Record<string, string[]>;
+  /** Prayer points typed in the builder, by id (older drafts may not have this). */
+  custom?: Record<string, CustomPoint>;
 }
 
 export const TRAY = "tray";
@@ -13,6 +15,8 @@ export const TRAY = "tray";
 export function uid(): string {
   return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
+
+export const customId = () => `c-${uid()}`;
 
 export function boardFromDeck(deck: Deck, tray: string[] = []): Board {
   const items: Record<string, string[]> = { [TRAY]: tray };
@@ -38,6 +42,7 @@ export function boardToDeck(b: Board): Deck {
     title: b.title,
     layout: b.layout,
     sections: b.sections.map((s) => ({ id: s.id, title: s.title, slides: s.slideIds.map((id) => ({ id, ids: b.items[id] ?? [] })) })),
+    custom: Object.values(b.custom ?? {}),
   };
 }
 
@@ -78,7 +83,8 @@ export function moveRequest(b: Board, id: string, to: string, index?: number): B
 
 /** Drops ids that no longer exist, and puts requests missing from the board into the tray. */
 export function reconcile(b: Board, reqs: DeckRequest[]): { board: Board; added: number } {
-  const valid = new Set(reqs.map((r) => r.id));
+  const custom = Object.fromEntries(Object.entries(b.custom ?? {}).filter(([id]) => CUSTOM_ID.test(id)));
+  const valid = new Set([...reqs.map((r) => r.id), ...Object.keys(custom)]);
   const items: Record<string, string[]> = {};
   const placed = new Set<string>();
   for (const [k, ids] of Object.entries(b.items)) {
@@ -88,7 +94,7 @@ export function reconcile(b: Board, reqs: DeckRequest[]): { board: Board; added:
   const missing = reqs.filter((r) => !placed.has(r.id)).map((r) => r.id);
   items[TRAY] = [...(items[TRAY] ?? []), ...missing];
   const layout: SlideLayout = b.layout === "list2" ? "list2" : "list1";
-  return { board: { ...b, layout, items }, added: missing.length };
+  return { board: { ...b, layout, items, custom }, added: missing.length };
 }
 
 /** Switches layout, splitting any slide that is now over capacity into extra slides after it. */

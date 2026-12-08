@@ -5,13 +5,13 @@ import { getSettings, getSourceHash, isMember } from "@/lib/auth";
 import { isValidYmd } from "@/lib/dates";
 import { deckIds, parseDeck } from "@/lib/deck";
 import { fileName, toExportRows } from "@/lib/export";
-import { buildDeckPptx, rangeLabelOf } from "@/lib/export-pptx";
+import { buildDeckPptx, customExportRow, rangeLabelOf } from "@/lib/export-pptx";
 import { isLimited, recordHit } from "@/lib/ratelimit";
 import { listRequests } from "@/lib/requests";
 
 export const dynamic = "force-dynamic";
 
-/** Builds a PowerPoint from a member-arranged deck. Request text always comes from the DB, never the client. */
+/** Builds a PowerPoint from a member-arranged deck. Request text always comes from the DB; only typed prayer points come from the client. */
 export async function POST(req: NextRequest) {
   const site = req.headers.get("sec-fetch-site");
   const origin = req.headers.get("origin");
@@ -39,7 +39,11 @@ export async function POST(req: NextRequest) {
 
   // Only visible requests inside the chosen range can appear, whatever ids the client sends.
   const wanted = new Set(deckIds(deck));
-  const rows = toExportRows(await listRequests(db, { from, to, sort: "old", limit: 5000 })).filter((r) => wanted.has(r.id));
+  // Typed prayer points are the only text taken from the client; they are drawn as plain text.
+  const rows = [
+    ...toExportRows(await listRequests(db, { from, to, sort: "old", limit: 5000 })).filter((r) => wanted.has(r.id)),
+    ...(deck.custom ?? []).map(customExportRow),
+  ];
   const settings = await getSettings();
   const buf = await buildDeckPptx(deck, rows, settings?.groupName ?? "Prayer Group", rangeLabelOf(from, to));
   await audit(db, "export", null, { format: "pptx-custom", from, to, count: rows.length, sections: deck.sections.length });

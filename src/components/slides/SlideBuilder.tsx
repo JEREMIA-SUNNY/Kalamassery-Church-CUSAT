@@ -20,18 +20,20 @@ import {
 } from "@dnd-kit/core";
 import { rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowLeft, ArrowRight, CalendarDays, Columns2, Download, Inbox, Plus, RotateCcw, Rows3, Search, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Columns2, Download, Inbox, ListPlus, Lightbulb, PenLine, Plus, RotateCcw, Rows3, Search, Trash2, X } from "lucide-react";
 import { loadDeckRequests } from "@/actions/slides";
 import { categoryLabel } from "@/lib/categories";
 import { formatLongDate } from "@/lib/dates";
-import { capacityOf, catStyle, fitSlide, LAYOUTS, type DeckRequest, type SlideLayout } from "@/lib/deck";
+import { capacityOf, catStyle, customToDeckRequest, fitSlide, LAYOUTS, type CustomPoint, type DeckRequest, type SlideLayout } from "@/lib/deck";
 import { CategoryDot } from "../CategoryChip";
 import { compactLines } from "@/lib/text";
 import { toast } from "../ui/toast";
-import { autoBoard, boardToDeck, countPlaced, findContainer, moveRequest, reconcile, relayout, sectionOf, slideOrder, TRAY, uid, type Board } from "./board";
+import { autoBoard, boardToDeck, countPlaced, customId, findContainer, moveRequest, reconcile, relayout, sectionOf, slideOrder, TRAY, uid, type Board } from "./board";
+import { PointsDialog, type PointsResult } from "./PointsDialog";
 import { RangeDialog, type RangeChoice } from "./RangeDialog";
 
 const DRAFT_KEY = "pg_slides_draft";
+const HELP_KEY = "pg_slides_help_hidden";
 const LIB = "lib:";
 const THUMB = "thumb:";
 const CANVAS = "canvas";
@@ -89,10 +91,13 @@ export function SlideBuilder({ groupName }: { groupName: string }) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [sel, setSel] = useState<string | null>(null);
+  const [points, setPoints] = useState<null | { edit?: string }>(null);
+  const [help, setHelp] = useState(false);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- browser-only state, read after hydration
     setDraft(readDraft());
+    setHelp(localStorage.getItem(HELP_KEY) !== "1");
   }, []);
 
   // autosave the arrangement on this device
@@ -125,6 +130,13 @@ export function SlideBuilder({ groupName }: { groupName: string }) {
   );
 
   const update = (fn: (b: Board) => Board) => setBoard((b) => (b ? fn(b) : b));
+
+  // submitted requests plus the prayer points typed here, so both are shown and moved the same way
+  const allReqs = useMemo(() => {
+    const out = { ...reqs };
+    for (const p of Object.values(board?.custom ?? {})) out[p.id] = customToDeckRequest(p);
+    return out;
+  }, [reqs, board?.custom]);
 
   const order = useMemo(() => (board ? slideOrder(board) : []), [board]);
   const current = sel && order.includes(sel) ? sel : (order[0] ?? null);
@@ -212,6 +224,62 @@ export function SlideBuilder({ groupName }: { groupName: string }) {
       }),
   };
 
+  /** Adds typed points to the slide being viewed (overflow on new slides after it) or on new slides at the end. */
+  const addPoints = (r: PointsResult) => {
+    if (!board) return;
+    const cap = capacityOf(board.layout);
+    const made: CustomPoint[] = r.points.map((text) => ({ id: customId(), text, name: r.name }));
+    const custom = { ...board.custom };
+    for (const p of made) custom[p.id] = p;
+    const items = { ...board.items };
+    let ids = made.map((p) => p.id);
+    let sections = board.sections;
+    let first: string | null = null;
+    const chunk = () => {
+      const out: string[] = [];
+      for (; ids.length; ids = ids.slice(cap)) {
+        const id = uid();
+        items[id] = ids.slice(0, cap);
+        out.push(id);
+      }
+      return out;
+    };
+    if (r.target === "current" && current) {
+      const room = Math.max(0, cap - (items[current]?.length ?? 0));
+      if (room) {
+        items[current] = [...(items[current] ?? []), ...ids.slice(0, room)];
+        ids = ids.slice(room);
+        first = current;
+      }
+      const extra = chunk();
+      first ??= extra[0] ?? null;
+      sections = sections.map((sec) => {
+        const i = sec.slideIds.indexOf(current);
+        return i < 0 ? sec : { ...sec, slideIds: [...sec.slideIds.slice(0, i + 1), ...extra, ...sec.slideIds.slice(i + 1)] };
+      });
+    } else {
+      const slides = chunk();
+      first = slides[0] ?? null;
+      sections = [...sections, { id: uid(), title: r.heading, slideIds: slides }];
+    }
+    setBoard({ ...board, custom, items, sections });
+    setSel(first);
+    setPoints(null);
+    toast(true, `${made.length} prayer point${made.length === 1 ? "" : "s"} added`);
+  };
+
+  const editPoint = (id: string, r: PointsResult) => {
+    update((b) => ({ ...b, custom: { ...b.custom, [id]: { id, text: r.points[0]!, name: r.name } } }));
+    setPoints(null);
+  };
+
+  const deletePoint = (id: string) =>
+    update((b) => {
+      const custom = { ...b.custom };
+      delete custom[id];
+      return { ...b, custom, items: Object.fromEntries(Object.entries(b.items).map(([k, v]) => [k, v.filter((x) => x !== id)])) };
+    });
+
   const download = async () => {
     if (!board || !range) return;
     setDownloading(true);
@@ -239,7 +307,7 @@ export function SlideBuilder({ groupName }: { groupName: string }) {
   };
 
   const placed = board ? countPlaced(board) : 0;
-  const activeReq = activeId ? reqs[stripLib(activeId)] : null;
+  const activeReq = activeId ? allReqs[stripLib(activeId)] : null;
 
   // slide number of every request, and the running number each slide starts at (numbers continue across slides)
   const { slideNo, startNo, filled } = useMemo(() => {
@@ -259,7 +327,7 @@ export function SlideBuilder({ groupName }: { groupName: string }) {
   }, [board, order]);
 
   return (
-    <div className="mx-auto flex max-w-[110rem] flex-col px-4 py-5 sm:px-6 lg:h-dvh">
+    <div className="mx-auto flex max-w-[110rem] flex-col px-4 py-5 sm:px-6 lg:h-dvh" style={{ "--chrome": help && board ? "31rem" : "19rem" } as React.CSSProperties}>
       <AnimatePresence>
         {dialog && (
           <RangeDialog
@@ -271,6 +339,15 @@ export function SlideBuilder({ groupName }: { groupName: string }) {
             onContinueDraft={draft ? () => load(draft.range, draft.board) : undefined}
             onSubmit={(c) => load(c)}
             onClose={board ? () => setDialog(false) : undefined}
+          />
+        )}
+        {points && board && (
+          <PointsDialog
+            key="points"
+            edit={points.edit ? board.custom?.[points.edit] : undefined}
+            canUseCurrent={!!current}
+            onClose={() => setPoints(null)}
+            onSubmit={(r) => (points.edit ? editPoint(points.edit, r) : addPoints(r))}
           />
         )}
       </AnimatePresence>
@@ -312,6 +389,9 @@ export function SlideBuilder({ groupName }: { groupName: string }) {
                 );
               })}
             </div>
+            <button type="button" onClick={() => setPoints({})} className="inline-flex items-center gap-1.5 rounded-full border border-violet-300 bg-violet-50 px-3.5 py-2 text-sm font-semibold text-violet-800 hover:bg-violet-100">
+              <ListPlus className="h-4 w-4" aria-hidden /> Add prayer points
+            </button>
             <AnimatePresence mode="wait" initial={false}>
               {confirmReset ? (
                 <motion.div key="confirm" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} className="flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 py-1 pr-1 pl-3 text-sm">
@@ -322,7 +402,9 @@ export function SlideBuilder({ groupName }: { groupName: string }) {
                   <button
                     type="button"
                     onClick={() => {
-                      setBoard(autoBoard(Object.values(reqs), range!.mode, board.title, board.layout, range!.separate));
+                      const fresh = autoBoard(Object.values(reqs), range!.mode, board.title, board.layout, range!.separate);
+                      const mine = Object.keys(board.custom ?? {});
+                      setBoard({ ...fresh, custom: board.custom, items: { ...fresh.items, [TRAY]: [...(fresh.items[TRAY] ?? []), ...mine] } });
                       setSel(null);
                       setConfirmReset(false);
                     }}
@@ -349,17 +431,51 @@ export function SlideBuilder({ groupName }: { groupName: string }) {
         )}
       </div>
 
+      {board && help && (
+        <div className="mt-3 flex shrink-0 items-start gap-3 rounded-2xl border border-violet-200 bg-violet-50/70 px-4 py-3 text-sm text-violet-950">
+          <Lightbulb className="mt-0.5 h-5 w-5 shrink-0 text-violet-600" aria-hidden />
+          <ol className="grid flex-1 gap-x-6 gap-y-1 sm:grid-cols-2 xl:grid-cols-4">
+            <li><b>1.</b> The requests are already on slides for you. The big picture shows one slide.</li>
+            <li><b>2.</b> Tap a small slide at the bottom to see it. Tap <b>+</b> on a request on the left to put it on that slide.</li>
+            <li><b>3.</b> Tap <b>✕</b> on a row to take it off, or drag rows to change the order.</li>
+            <li><b>4.</b> Use <b>Add prayer points</b> to type your own, then <b>Download PowerPoint</b>.</li>
+          </ol>
+          <button
+            type="button"
+            aria-label="Hide these tips"
+            title="Hide these tips"
+            onClick={() => {
+              localStorage.setItem(HELP_KEY, "1");
+              setHelp(false);
+            }}
+            className="rounded-full p-1 text-violet-700 hover:bg-violet-100"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
       {board && (
         <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActiveId(null)}>
           <div className="mt-4 grid min-h-0 flex-1 gap-4 lg:grid-cols-[19rem_minmax(0,1fr)]">
-            <Library reqs={reqs} board={board} slideNo={slideNo} current={current} onAdd={(id) => current && place(id, current)} onJump={(n) => setSel(order[n - 1] ?? null)} />
+            <Library
+              reqs={allReqs}
+              board={board}
+              slideNo={slideNo}
+              current={current}
+              onAdd={(id) => current && place(id, current)}
+              onJump={(n) => setSel(order[n - 1] ?? null)}
+              onEditPoint={(id) => setPoints({ edit: id })}
+              onDeletePoint={deletePoint}
+              onNewPoints={() => setPoints({})}
+            />
 
             <div className="flex min-h-0 min-w-0 flex-col gap-3">
               {current ? (
                 <Editor
                   board={board}
                   slideId={current}
-                  reqs={reqs}
+                  reqs={allReqs}
                   groupName={groupName}
                   rangeLabel={range ? rangeText(range) : ""}
                   startNo={startNo[current] ?? 1}
@@ -370,12 +486,13 @@ export function SlideBuilder({ groupName }: { groupName: string }) {
                   onRemove={(id) => place(id, TRAY)}
                   onAddSlide={() => ops.addSlide(sectionOf(board, current)!.id, current)}
                   onDeleteSlide={() => ops.deleteSlide(current)}
+                  onNewPoints={() => setPoints({})}
                 />
               ) : (
                 <p className="rounded-2xl border border-dashed border-line bg-white py-10 text-center text-sm text-muted">No slides yet. Add a section below.</p>
               )}
               <p className="text-xs text-muted">
-                <b className="text-ink">{placed}</b> of {Object.keys(reqs).length} requests on <b className="text-ink">{filled}</b> slides · drag a row to reorder it, onto a thumbnail to move it, or onto the list to take it out
+                <b className="text-ink">{placed}</b> of {Object.keys(allReqs).length} items on <b className="text-ink">{filled}</b> slides · tap a small slide below to open it, or drag a row onto it to move it there
               </p>
               <Filmstrip board={board} current={current} onSelect={setSel} ops={ops} />
             </div>
@@ -421,6 +538,9 @@ function Library({
   current,
   onAdd,
   onJump,
+  onEditPoint,
+  onDeletePoint,
+  onNewPoints,
 }: {
   reqs: Record<string, DeckRequest>;
   board: Board;
@@ -428,6 +548,9 @@ function Library({
   current: string | null;
   onAdd: (id: string) => void;
   onJump: (n: number) => void;
+  onEditPoint: (id: string) => void;
+  onDeletePoint: (id: string) => void;
+  onNewPoints: () => void;
 }) {
   const { setNodeRef, isOver, active } = useDroppable({ id: TRAY });
   const tray = board.items[TRAY] ?? [];
@@ -465,10 +588,23 @@ function Library({
         <Search className="h-4 w-4 text-muted" aria-hidden />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search requests" aria-label="Search requests" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
       </label>
+      <button type="button" onClick={onNewPoints} className="mt-2 flex items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-violet-200 py-2 text-xs font-semibold text-violet-700 hover:border-violet-400 hover:bg-violet-50">
+        <ListPlus className="h-4 w-4" aria-hidden /> Type your own prayer points
+      </button>
       {dropping && <p className="mt-2 rounded-xl border border-dashed border-violet-400 py-2 text-center text-xs font-semibold text-violet-700">Drop to take it off the slides</p>}
       <div className="mt-2 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5 pb-1">
         {shown.map((r) => (
-          <LibraryItem key={r.id} r={r} slide={slideNo[r.id]} onCurrent={onCurrent.has(r.id)} canAdd={!!current} onAdd={() => onAdd(r.id)} onJump={onJump} />
+          <LibraryItem
+            key={r.id}
+            r={r}
+            slide={slideNo[r.id]}
+            onCurrent={onCurrent.has(r.id)}
+            canAdd={!!current}
+            onAdd={() => onAdd(r.id)}
+            onJump={onJump}
+            onEdit={r.custom ? () => onEditPoint(r.id) : undefined}
+            onDelete={r.custom ? () => onDeletePoint(r.id) : undefined}
+          />
         ))}
         {!shown.length && (
           <p className="rounded-xl border border-dashed border-line py-6 text-center text-xs text-muted">{needle ? "No matches" : tab === "out" ? "Every request is on a slide ✓" : "No requests in this range"}</p>
@@ -478,12 +614,40 @@ function Library({
   );
 }
 
-function LibraryItem({ r, slide, onCurrent, canAdd, onAdd, onJump }: { r: DeckRequest; slide?: number; onCurrent: boolean; canAdd: boolean; onAdd: () => void; onJump: (n: number) => void }) {
+function LibraryItem({
+  r,
+  slide,
+  onCurrent,
+  canAdd,
+  onAdd,
+  onJump,
+  onEdit,
+  onDelete,
+}: {
+  r: DeckRequest;
+  slide?: number;
+  onCurrent: boolean;
+  canAdd: boolean;
+  onAdd: () => void;
+  onJump: (n: number) => void;
+  onEdit?: () => void;
+  onDelete?: () => void;
+}) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: LIB + r.id });
   return (
     <div ref={setNodeRef} className={`relative shrink-0 ${isDragging ? "opacity-40" : ""}`}>
       <Chip r={r} handle={{ ...attributes, ...listeners }} />
       <div className="absolute right-2 bottom-1.5 flex items-center gap-1">
+        {onEdit && (
+          <button type="button" onClick={onEdit} aria-label="Edit this prayer point" title="Edit" className="rounded-full p-0.5 text-muted hover:bg-violet-50 hover:text-violet-700">
+            <PenLine className="h-3.5 w-3.5" />
+          </button>
+        )}
+        {onDelete && (
+          <button type="button" onClick={onDelete} aria-label="Delete this prayer point" title="Delete" className="rounded-full p-0.5 text-muted hover:bg-red-50 hover:text-red-600">
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        )}
         {slide ? (
           <button type="button" onClick={() => onJump(slide)} className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${onCurrent ? "bg-violet-600 text-white" : "bg-violet-50 text-violet-700 hover:bg-violet-100"}`}>
             Slide {slide}
@@ -516,7 +680,8 @@ function Chip({ r, handle, overlay }: { r: DeckRequest; handle?: Record<string, 
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 text-xs leading-snug whitespace-pre-line text-ink">{compactLines(r.text)}</span>
         <span className="mt-0.5 block text-[10px] text-muted">
-          <span className={r.anonymous ? "italic" : "font-semibold text-ink"}>{r.anonymous ? "Anonymous" : r.name}</span>
+          {r.custom && <span className="mr-1 rounded bg-violet-100 px-1 py-px font-semibold text-violet-800">Your point</span>}
+          {r.custom ? r.name && <span className="font-semibold text-ink">{r.name}</span> : <span className={r.anonymous ? "italic" : "font-semibold text-ink"}>{r.anonymous ? "Anonymous" : r.name}</span>}
           {categoryLabel(r.category) && <> · {categoryLabel(r.category)}</>}
           {r.urgent && <span className="font-semibold text-red-600"> · Urgent</span>}
         </span>
@@ -546,6 +711,7 @@ function Editor({
   onRemove,
   onAddSlide,
   onDeleteSlide,
+  onNewPoints,
 }: {
   board: Board;
   slideId: string;
@@ -560,6 +726,7 @@ function Editor({
   onRemove: (id: string) => void;
   onAddSlide: () => void;
   onDeleteSlide: () => void;
+  onNewPoints: () => void;
 }) {
   const sec = sectionOf(board, slideId)!;
   const idx = sec.slideIds.indexOf(slideId);
@@ -593,7 +760,7 @@ function Editor({
         </IconBtn>
       </div>
 
-      <div style={{ containerType: "inline-size" }} className="mx-auto w-full max-w-[max(36rem,calc((100dvh-19rem)*16/9))] min-w-0">
+      <div style={{ containerType: "inline-size" }} className="mx-auto w-full max-w-[max(36rem,calc((100dvh-var(--chrome))*16/9))] min-w-0">
         <div
           ref={setNodeRef}
           className={`relative aspect-video w-full overflow-hidden rounded-xl bg-[#F5F2FC] shadow-lg ring-2 transition-shadow ${incoming ? "ring-violet-500" : "ring-violet-100"}`}
@@ -630,7 +797,10 @@ function Editor({
             ) : (
               <div className="flex h-full flex-col items-center justify-center gap-1 text-[#6B6680]" style={{ fontSize: pt(18) }}>
                 <Plus style={{ width: cq(0.5), height: cq(0.5) }} aria-hidden />
-                Drag requests here from the list on the left
+                Tap + on a request on the left, or drag it here
+                <button type="button" onClick={onNewPoints} className="mt-2 rounded-full bg-violet-600 font-semibold text-white hover:bg-violet-700" style={{ fontSize: pt(14), padding: `${cq(0.1)} ${cq(0.3)}` }}>
+                  Type your own prayer points
+                </button>
               </div>
             )}
           </div>
@@ -670,7 +840,7 @@ function SortableRow({ r, n, size, height, layout, last, onRemove }: { r: DeckRe
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: r.id });
   const L = LAYOUTS[layout];
   const st = catStyle(r.category);
-  const who = r.anonymous ? "Anonymous" : (r.name ?? "");
+  const who = r.custom ? r.name || "Prayer point" : r.anonymous ? "Anonymous" : (r.name ?? "");
   const num = String(n).padStart(2, "0");
   const barH = Math.max(0.2, Math.min(0.4, height - 0.2));
   const at = (x: number, w: number) => ({ position: "absolute" as const, left: cq(x), width: cq(w) });
@@ -695,9 +865,11 @@ function SortableRow({ r, n, size, height, layout, last, onRemove }: { r: DeckRe
         <span className={r.anonymous ? "" : "font-bold text-[#1F1B2E]"}>{who}</span>
         {categoryLabel(r.category) && (L.cols === 1 ? <> · {categoryLabel(r.category)}</> : <span className="block">{categoryLabel(r.category)}</span>)}
       </span>
-      <span className="rounded-full bg-[#F1ECFF] text-center font-bold whitespace-nowrap text-[#5B3FB8]" style={{ ...at(L.pillX, L.pillW), fontSize: pt(L.pill), padding: `${cq(0.04)} 0` }}>
-        🙏 {r.prayed}
-      </span>
+      {!r.custom && (
+        <span className="rounded-full bg-[#F1ECFF] text-center font-bold whitespace-nowrap text-[#5B3FB8]" style={{ ...at(L.pillX, L.pillW), fontSize: pt(L.pill), padding: `${cq(0.04)} 0` }}>
+          🙏 {r.prayed}
+        </span>
+      )}
       <button
         type="button"
         aria-label="Take off this slide"
@@ -705,7 +877,7 @@ function SortableRow({ r, n, size, height, layout, last, onRemove }: { r: DeckRe
         onPointerDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}
         onClick={onRemove}
-        className="absolute top-1/2 right-0 hidden -translate-y-1/2 rounded-full border border-line bg-white p-1 text-muted shadow hover:text-red-600 group-hover:block focus-visible:block"
+        className="absolute top-1/2 right-0 hidden -translate-y-1/2 rounded-full border border-line bg-white p-1 text-muted shadow hover:text-red-600 group-hover:block focus-visible:block [@media(hover:none)]:block"
       >
         <X className="h-3.5 w-3.5" />
       </button>

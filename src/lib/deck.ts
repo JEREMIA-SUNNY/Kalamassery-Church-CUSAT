@@ -13,6 +13,31 @@ export interface DeckRequest {
   urgent: boolean;
   prayed: number;
   date: string;
+  /** A prayer point typed in the slide builder, not a submitted request. */
+  custom?: boolean;
+}
+
+/** A prayer point typed in the slide builder. `name` is an optional "from / for" label. */
+export interface CustomPoint {
+  id: string;
+  text: string;
+  name: string | null;
+}
+
+export const CUSTOM_ID = /^c-[a-z0-9]{4,32}$/;
+export const CUSTOM_LIMITS = { points: 100, textChars: 500, nameChars: 60 } as const;
+
+/** Splits typed or pasted text into prayer points: one per line, leading bullets/numbers removed. */
+export function splitPoints(raw: string): string[] {
+  return raw
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^\s*(?:[-*•·◦▪●–—]+|\(?\d{1,3}[.)])\s*/, "").replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .map((l) => l.slice(0, CUSTOM_LIMITS.textChars));
+}
+
+export function customToDeckRequest(p: CustomPoint): DeckRequest {
+  return { id: p.id, text: p.text, anonymous: !p.name, name: p.name, category: null, urgent: false, prayed: 0, date: "", custom: true };
 }
 
 export type SlideLayout = "list1" | "list2";
@@ -29,6 +54,8 @@ export interface Deck {
   title: string;
   layout: SlideLayout;
   sections: DeckSection[];
+  /** Typed prayer points referenced from the slides by id. */
+  custom?: CustomPoint[];
 }
 
 export type ArrangeMode = "category" | "anonymous" | "day";
@@ -184,6 +211,19 @@ export function parseDeck(input: unknown): Deck | null {
   const str = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max) : "");
   const layout: SlideLayout = d.layout === "list2" ? "list2" : "list1";
   if (!Array.isArray(d.sections) || d.sections.length > LIMITS.sections) return null;
+  const custom: CustomPoint[] = [];
+  const customIds = new Set<string>();
+  if (d.custom !== undefined) {
+    if (!Array.isArray(d.custom) || d.custom.length > CUSTOM_LIMITS.points) return null;
+    for (const c of d.custom as unknown[]) {
+      const p = (c ?? {}) as Record<string, unknown>;
+      const id = typeof p.id === "string" ? p.id : "";
+      const text = str(p.text, CUSTOM_LIMITS.textChars);
+      if (!CUSTOM_ID.test(id) || customIds.has(id) || !text) return null;
+      customIds.add(id);
+      custom.push({ id, text, name: str(p.name, CUSTOM_LIMITS.nameChars) || null });
+    }
+  }
   let slideCount = 0;
   const seen = new Set<string>();
   const sections: DeckSection[] = [];
@@ -198,14 +238,18 @@ export function parseDeck(input: unknown): Deck | null {
       if (++slideCount > LIMITS.slides) return null;
       const clean: string[] = [];
       for (const i of ids) {
-        if (typeof i !== "string" || !UUID.test(i) || seen.has(i.toLowerCase())) return null;
-        seen.add(i.toLowerCase());
-        clean.push(i.toLowerCase());
+        if (typeof i !== "string") return null;
+        const key = customIds.has(i) ? i : i.toLowerCase();
+        if ((!customIds.has(i) && !UUID.test(i)) || seen.has(key)) return null;
+        seen.add(key);
+        clean.push(key);
       }
       slides.push({ id: String(slideCount), ids: clean });
     }
     sections.push({ id: String(sections.length), title: str(sec.title, LIMITS.titleChars) || "Prayer Requests", slides });
   }
   if (seen.size > LIMITS.requests) return null;
-  return { title: str(d.title, 100) || "Prayer Requests", layout, sections };
+  const deck: Deck = { title: str(d.title, 100) || "Prayer Requests", layout, sections };
+  if (custom.length) deck.custom = custom.filter((p) => seen.has(p.id));
+  return deck;
 }

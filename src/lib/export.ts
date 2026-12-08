@@ -19,6 +19,8 @@ export interface ExportRow {
   prayed: number;
   bodyText: string;
   bodyHtml: string;
+  /** A prayer point typed in the slide builder (plain text, no 🙏 count). */
+  custom?: boolean;
 }
 
 export function toExportRows(rows: PrayerRequest[]): ExportRow[] {

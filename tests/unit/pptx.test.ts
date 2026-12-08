@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
 import type { ExportRow } from "@/lib/export";
-import { buildDeckPptx, buildPptx, richTextRuns } from "@/lib/export-pptx";
+import { buildDeckPptx, buildPptx, customExportRow, richTextRuns } from "@/lib/export-pptx";
 
 let n = 0;
 const row = (date: string, text: string, extra: Partial<ExportRow> = {}): ExportRow => ({
@@ -74,5 +74,19 @@ describe("pptx export", () => {
   it("keeps list numbering in rich text runs", () => {
     const runs = richTextRuns("<ol><li><p>one</p></li><li><p>two</p></li></ol>", "", 24);
     expect(runs.map((r) => r.text).join("")).toBe("1. one2. two");
+  });
+
+  it("draws typed prayer points as numbered rows without a prayed count", async () => {
+    const r = row("2026-12-08", "Healing for mum");
+    const p1 = customExportRow({ id: "c-aaaa1", text: "For the youth camp", name: "Church" });
+    const p2 = customExportRow({ id: "c-aaaa2", text: "Rain in Kerala", name: null });
+    const deck = { title: "Meeting", layout: "list1" as const, sections: [{ id: "1", title: "Our points", slides: [{ id: "s", ids: [r.id, p1.id, p2.id] }] }] };
+    const slides = await slidesOf(await buildDeckPptx(deck, [r, p1, p2], "Prayer Group", "8 Dec"));
+    const list = slides[1]!;
+    expect(list).toContain("For the youth camp");
+    expect(list).toContain("Church");
+    expect(list).toContain("Prayer point");
+    expect(list).toContain("03");
+    expect(list.match(/🙏 \d/g)).toHaveLength(1);
   });
 });

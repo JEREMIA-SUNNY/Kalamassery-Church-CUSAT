@@ -68,6 +68,48 @@ test.describe("create slides", () => {
     expect(xml).not.toContain(drop);
   });
 
+  test("type your own prayer points, edit one, and download them", async ({ page }) => {
+    test.setTimeout(120_000);
+    await enterGroup(page);
+    await submitRequest(page, { text: `Request beside my points ${Date.now()}`, category: "Health" });
+    await page.goto("/slides");
+    const range = page.getByRole("dialog", { name: "Create prayer slides" });
+    await range.getByRole("button", { name: "Today" }).click();
+    await range.getByRole("button", { name: "Create slides" }).click();
+    await expect(range).toBeHidden();
+
+    const stamp = Date.now();
+    await page.getByRole("button", { name: "Add prayer points" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add your own prayer points" });
+    await dialog.getByLabel("Prayer points").fill(`• Youth camp ${stamp}\n2. Rain in Kerala ${stamp}`);
+    await dialog.getByLabel(/Name to show/).fill("Church");
+    await dialog.getByLabel("Heading for the new slides").fill("Church points");
+    await dialog.getByRole("button", { name: "Add 2 points" }).click();
+    await expect(dialog).toBeHidden();
+
+    // they land on a new slide, which is now shown, as rows like any request
+    const canvas = page.getByRole("region", { name: "Selected slide" });
+    await expect(canvas.getByLabel("Section title")).toHaveValue("Church points");
+    await expect(canvas.getByLabel(new RegExp(`Church: Youth camp ${stamp}`))).toBeVisible();
+
+    // edit one from the list on the left
+    const library = page.getByRole("complementary", { name: "Prayer requests" });
+    await library.locator("div.relative").filter({ hasText: `Rain in Kerala ${stamp}` }).getByRole("button", { name: "Edit this prayer point" }).click();
+    const edit = page.getByRole("dialog", { name: "Edit prayer point" });
+    await edit.getByLabel("Prayer point").fill(`Rain for the farmers ${stamp}`);
+    await edit.getByRole("button", { name: "Save" }).click();
+    await expect(canvas.getByLabel(new RegExp(`Rain for the farmers ${stamp}`))).toBeVisible();
+
+    const dl = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download PowerPoint" }).click();
+    const zip = await JSZip.loadAsync(await readFile((await (await dl).path())!));
+    const xml = (await Promise.all(Object.keys(zip.files).filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).map((n) => zip.file(n)!.async("string")))).join("");
+    expect(xml).toContain(`Youth camp ${stamp}`);
+    expect(xml).toContain(`Rain for the farmers ${stamp}`);
+    expect(xml).not.toContain(`Rain in Kerala ${stamp}`);
+    expect(xml).toContain("Church points");
+  });
+
   test("the deck endpoint rejects cross-site and malformed requests", async ({ page }) => {
     await enterGroup(page);
     const bad = await page.request.post("/api/export/slides", { data: { from: "2026-01-01", to: "2026-01-02", deck: { sections: "nope" } } });

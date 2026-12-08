@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrange, deckIds, fitSlide, pack, parseDeck, type DeckRequest } from "@/lib/deck";
+import { arrange, deckIds, fitSlide, pack, parseDeck, splitPoints, type DeckRequest } from "@/lib/deck";
 
 let n = 0;
 const req = (extra: Partial<DeckRequest> = {}): DeckRequest => ({
@@ -67,5 +67,32 @@ describe("deck arrangement", () => {
     expect(parseDeck({ layout: "list1", sections: [{ title: "x", slides: [{ ids: eleven }] }] })).toBeNull();
     expect(parseDeck({ layout: "list2", sections: [{ title: "x", slides: [{ ids: eleven }] }] })).not.toBeNull();
     expect(parseDeck({ sections: Array.from({ length: 121 }, () => ({ title: "x", slides: [] })) })).toBeNull();
+  });
+
+  it("accepts typed prayer points only when they are valid and placed", () => {
+    const r = req().id;
+    const deck = parseDeck({
+      sections: [{ title: "Points", slides: [{ ids: [r, "c-abc123"] }] }],
+      custom: [
+        { id: "c-abc123", text: " For the\ncamp ", name: "" },
+        { id: "c-unused1", text: "not on a slide", name: "Pastor" },
+      ],
+    });
+    expect(deck?.sections[0]!.slides[0]!.ids).toEqual([r, "c-abc123"]);
+    expect(deck?.custom).toEqual([{ id: "c-abc123", text: "For the camp", name: null }]);
+    expect(deckIds(deck!)).toContain("c-abc123");
+    // a slide can't reference a point that wasn't sent, ids must look right, and text is required
+    expect(parseDeck({ sections: [{ title: "x", slides: [{ ids: ["c-abc123"] }] }] })).toBeNull();
+    expect(parseDeck({ sections: [], custom: [{ id: "bad", text: "x" }] })).toBeNull();
+    expect(parseDeck({ sections: [], custom: [{ id: "c-abcd", text: "  " }] })).toBeNull();
+    expect(parseDeck({ sections: [], custom: Array.from({ length: 101 }, (_, i) => ({ id: `c-p${i}aaaa`, text: "x" })) })).toBeNull();
+  });
+});
+
+describe("splitPoints", () => {
+  it("makes one point per line and strips pasted bullets and numbers", () => {
+    const pasted = ["• one", "- two", "", "3. three", "(4) four", "  * five  ", "plain"].join("\n");
+    expect(splitPoints(pasted)).toEqual(["one", "two", "three", "four", "five", "plain"]);
+    expect(splitPoints(["", " ", ""].join("\n"))).toEqual([]);
   });
 });
