@@ -10,10 +10,12 @@ const globalForDb = globalThis as unknown as { __prayerDb?: DB };
 function createDb(): DB {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is not set");
-  // prepare: false is required for Supabase's transaction pooler (port 6543)
-  // DATABASE_POOL_MAX=1 is used by the e2e test database (PGlite can't interleave connections)
+  // prepare: false keeps the client compatible with Supabase's poolers.
+  // DATABASE_POOL_MAX=1 is used by the e2e test database (PGlite can't interleave connections).
+  // On Vercel many function instances can share Supabase's small session pool, so idle
+  // connections are released quickly instead of being held by sleeping instances.
   const max = Number(process.env.DATABASE_POOL_MAX) || 5;
-  const client = postgres(url, { prepare: false, max });
+  const client = postgres(url, { prepare: false, max, idle_timeout: 20, max_lifetime: 60 * 10, connect_timeout: 10 });
   return drizzle(client, { schema });
 }
 
