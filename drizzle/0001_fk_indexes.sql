@@ -1,0 +1,2 @@
+CREATE INDEX "push_subscriptions_claimed_member_id_idx" ON "push_subscriptions" USING btree ("claimed_member_id");--> statement-breakpoint
+CREATE INDEX "rotation_slots_member_id_idx" ON "rotation_slots" USING btree ("member_id");

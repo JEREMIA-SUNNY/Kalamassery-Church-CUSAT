@@ -1,26 +1,140 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-playfair), ui-serif, Georgia, serif;
+
+  --color-ink: #1f1b2e;
+  --color-muted: #6b6680;
+  --color-canvas: #f7f5fc;
+  --color-line: #ebe6f5;
+
+  --color-violet-50: #f5f1ff;
+  --color-violet-100: #ece4ff;
+  --color-violet-200: #d9cbfd;
+  --color-violet-300: #bba3f8;
+  --color-violet-400: #9b7af0;
+  --color-violet-500: #7f57e3;
+  --color-violet-600: #6b45cf;
+  --color-violet-700: #5733ad;
+  --color-violet-800: #432887;
+  --color-violet-900: #2e1d5c;
+  --color-night: #1e1638;
+
+  --animate-spotlight: spotlight 2s ease 0.6s 1 forwards;
+  --animate-meteor: meteor 5s linear infinite;
+  --animate-border-spin: border-spin 4s linear infinite;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@keyframes spotlight {
+  0% {
+    opacity: 0;
+    transform: translate(-72%, -62%) scale(0.5);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -40%) scale(1);
   }
 }
 
+@keyframes meteor {
+  0% {
+    transform: rotate(215deg) translateX(0);
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(215deg) translateX(-700px);
+    opacity: 0;
+  }
+}
+
+@keyframes border-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+}
+
+/* Rendered request bodies (sanitised HTML: p, br, strong, em, u, s, ul, ol, li, blockquote, h3) */
+.prose-prayer p {
+  margin: 0 0 0.4em;
+}
+.prose-prayer p:last-child {
+  margin-bottom: 0;
+}
+.prose-prayer ul {
+  list-style: disc;
+  padding-left: 1.25em;
+  margin: 0.25em 0 0.4em;
+}
+.prose-prayer ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+  margin: 0.25em 0 0.4em;
+}
+.prose-prayer blockquote {
+  border-left: 3px solid var(--color-violet-200);
+  padding-left: 0.75em;
+  color: var(--color-muted);
+  font-style: italic;
+  margin: 0.3em 0;
+}
+.prose-prayer h3 {
+  font-weight: 700;
+  font-size: 1.05em;
+  margin: 0.2em 0 0.3em;
+}
+
+/* TipTap editor */
+.tiptap {
+  outline: none;
+  min-height: 8rem;
+  max-height: 15rem;
+  overflow-y: auto;
+}
+.tiptap p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: #a39fb5;
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* CSS-only entrance for the gate, which must work before hydration */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-rise {
+  animation: rise-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.animate-rise-delay {
+  animation: rise-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise,
+  .animate-rise-delay {
+    animation: none;
+  }
 }

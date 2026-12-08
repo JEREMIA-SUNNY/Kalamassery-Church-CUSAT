@@ -1,0 +1,9 @@
+{
+  "name": "Prayer Group",
+  "short_name": "Prayer",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1e1638",
+  "theme_color": "#2e1d5c",
+  "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+}
